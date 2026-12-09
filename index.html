@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>美食地圖</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f1b16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+:root {
+  --bg: #1f1b16; --panel: #2a251f; --panel2: #352e26; --line: #4a4036;
+  --text: #f3ece2; --muted: #a89a88; --accent: #f59e0b; --danger: #ef4444; --ok: #34d399;
+  --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif; font-size: 15px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+
+/* ---- login / gate ---- */
+.gate { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.gate .box { width: 100%; max-width: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+.gate h1 { margin: 0 0 4px; font-size: 1.5em; }
+.gate p { color: var(--muted); margin: 0 0 18px; line-height: 1.5; }
+.field { display: block; width: 100%; padding: 11px 12px; margin-bottom: 10px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bg); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--panel2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #1f1b16; font-weight: 600; }
+.btn.line { background: #06c755; border-color: #06c755; color: #fff; font-weight: 600; }
+.btn.danger { color: var(--danger); }
+.btn.block { width: 100%; margin-bottom: 10px; }
+.btn.sm { padding: 6px 10px; font-size: .88em; }
+.err { color: var(--danger); font-size: .9em; min-height: 1.2em; }
+
+/* ---- app shell ---- */
+#app { position: fixed; inset: 0; }
+#map { position: absolute; inset: 0; z-index: 0; }
+.topbar { position: absolute; z-index: 500; left: 0; right: 0; top: 0;
+  padding: calc(var(--safe-t) + 10px) 12px 8px; display: flex; flex-direction: column; gap: 8px;
+  background: linear-gradient(var(--bg) 60%, transparent); pointer-events: none; }
+.topbar > * { pointer-events: auto; }
+.row { display: flex; gap: 8px; align-items: center; }
+.search { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }
+.iconbtn { width: 42px; height: 42px; flex: none; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); font-size: 1.15em; }
+.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: .88em; white-space: nowrap; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #1f1b16; font-weight: 600; }
+.ver { font-size: .7em; color: var(--muted); }
+
+.fab { position: absolute; z-index: 500; right: 16px; bottom: calc(var(--safe-b) + 84px); width: 56px; height: 56px; border-radius: 50%;
+  border: none; background: var(--accent); color: #1f1b16; font-size: 1.8em; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+.locbtn { position: absolute; z-index: 500; right: 16px; bottom: calc(var(--safe-b) + 150px); }
+
+/* ---- bottom list sheet ---- */
+.sheet { position: absolute; z-index: 600; left: 0; right: 0; bottom: 0; background: var(--panel);
+  border-top-left-radius: 16px; border-top-right-radius: 16px; border-top: 1px solid var(--line);
+  padding-bottom: var(--safe-b); max-height: 70vh; display: flex; flex-direction: column; transition: max-height .2s; }
+.sheet.collapsed { max-height: calc(68px + var(--safe-b)); }
+.sheet .handle { padding: 10px 16px 8px; display: flex; justify-content: space-between; align-items: center; border: 0; background: none; width: 100%; text-align: left; }
+.sheet .handle::before { content: ""; position: absolute; left: 50%; top: 6px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line); }
+.sheet .list { overflow-y: auto; padding: 0 12px 12px; }
+.item { display: flex; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--line); align-items: center; }
+.item:last-child { border-bottom: 0; }
+.item .dot { width: 34px; height: 34px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.05em; }
+.item .main { flex: 1; min-width: 0; }
+.item .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .sub { color: var(--muted); font-size: .85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .dist { color: var(--muted); font-size: .82em; flex: none; }
+.empty { color: var(--muted); padding: 20px 4px; text-align: center; }
+
+/* ---- modal ---- */
+.modal { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; }
+.modal .card { width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; background: var(--panel);
+  border-top-left-radius: 18px; border-top-right-radius: 18px; padding: 16px 16px calc(16px + var(--safe-b)); }
+@media (min-width: 700px) { .modal { align-items: center; } .modal .card { border-radius: 18px; } }
+.card h2 { margin: 0; font-size: 1.2em; }
+.card .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
+.lbl { display: block; color: var(--muted); font-size: .85em; margin: 12px 0 5px; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { flex: 1; padding: 9px; border: 0; background: var(--bg); }
+.seg button.on { background: var(--accent); color: #1f1b16; font-weight: 600; }
+.stars button { border: 0; background: none; font-size: 1.6em; padding: 0 2px; color: var(--line); }
+.stars button.on { color: var(--accent); }
+.results { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-top: 6px; }
+.results button { display: block; width: 100%; text-align: left; padding: 9px 11px; border: 0; border-bottom: 1px solid var(--line); background: var(--bg); font-size: .9em; }
+.results button:last-child { border-bottom: 0; }
+.picked { font-size: .85em; color: var(--ok); margin-top: 6px; }
+.photos { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.photos .ph { position: relative; width: 84px; height: 84px; border-radius: 10px; overflow: hidden; background: var(--bg); }
+.photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photos .x { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(0,0,0,.7); color: #fff; font-size: .8em; }
+.detail-photos { display: flex; gap: 8px; overflow-x: auto; margin: 10px 0; }
+.detail-photos img { height: 160px; border-radius: 10px; flex: none; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 10px 0; font-size: .95em; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; white-space: pre-wrap; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.actions .btn { flex: 1; }
+.meta { color: var(--muted); font-size: .8em; margin-top: 10px; }
+.menu-list button { display: block; width: 100%; text-align: left; padding: 13px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; }
+.hist { font-size: .88em; padding: 8px 0; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.toast { position: fixed; z-index: 2000; left: 50%; bottom: calc(var(--safe-b) + 100px); transform: translateX(-50%);
+  background: #000c; color: #fff; padding: 9px 16px; border-radius: 999px; font-size: .9em; pointer-events: none; }
+.pickbar { position: absolute; z-index: 700; left: 12px; right: 12px; bottom: calc(var(--safe-b) + 20px); background: var(--panel);
+  border: 1px solid var(--accent); border-radius: 14px; padding: 12px; display: flex; gap: 8px; align-items: center; }
+.pickbar span { flex: 1; font-size: .9em; }
+.crosshair { position: absolute; z-index: 650; left: 50%; top: 50%; transform: translate(-50%, -100%); font-size: 2.2em; pointer-events: none; }
+
+/* map pins */
+.pin { width: 30px; height: 30px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); display: flex; align-items: center; justify-content: center;
+  border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+.pin span { transform: rotate(45deg); font-size: 14px; }
+.pin.want { opacity: .75; border-style: dashed; }
+.me-dot { width: 16px; height: 16px; border-radius: 50%; background: #3b82f6; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(59,130,246,.25); }
+.leaflet-container { background: #ddd; font: inherit; }
+</style>
+</head>
+<body>
+
+<!-- 登入 -->
+<div class="gate" id="loginView" hidden>
+  <div class="box">
+    <h1>🍜 美食地圖</h1>
+    <p>私人地圖，只有成員能看。</p>
+    <button class="btn line block" onclick="loginLine()">LINE 登入</button>
+    <div style="text-align:center;color:var(--muted);font-size:.85em;margin:6px 0 12px">或用 Email</div>
+    <input class="field" id="loginEmail" type="email" placeholder="Email" autocomplete="email">
+    <input class="field" id="loginPw" type="password" placeholder="密碼" autocomplete="current-password">
+    <button class="btn primary block" onclick="loginEmail()">登入</button>
+    <div class="err" id="loginErr"></div>
+  </div>
+</div>
+
+<!-- 已登入但不是成員 -->
+<div class="gate" id="joinView" hidden>
+  <div class="box">
+    <h1>🍜 美食地圖</h1>
+    <div id="joinWithCode" hidden>
+      <p>你收到了加入邀請，設定一個大家看得到的暱稱：</p>
+      <input class="field" id="joinName" placeholder="暱稱">
+      <button class="btn primary block" onclick="doJoin()">加入</button>
+    </div>
+    <p id="joinNoCode" hidden>你還不是這張地圖的成員。請跟地圖擁有者要一個<b>邀請連結</b>，用這台裝置打開就能加入。</p>
+    <div class="err" id="joinErr"></div>
+    <button class="btn block" onclick="logout()">登出</button>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <div id="map"></div>
+  <div class="topbar">
+    <div class="row">
+      <input class="search" id="q" placeholder="搜尋店名、菜、備註…" oninput="render()">
+      <button class="iconbtn" onclick="openMenu()" aria-label="選單">☰</button>
+    </div>
+    <div class="chips" id="statusChips"></div>
+    <div class="chips" id="catChips"></div>
+  </div>
+  <button class="iconbtn locbtn" onclick="locateMe(true)" aria-label="我的位置">📍</button>
+  <button class="fab" onclick="openEditor()" aria-label="新增店家">＋</button>
+  <div class="sheet collapsed" id="sheet">
+    <button class="handle" onclick="toggleSheet()">
+      <b id="countLbl">0 家</b><span class="ver">v1 · <span id="sortLbl"></span></span>
+    </button>
+    <div class="list" id="list"></div>
+  </div>
+  <div id="pickUI" hidden>
+    <div class="crosshair">📍</div>
+    <div class="pickbar"><span>移動地圖，把 📍 對準店家位置</span>
+      <button class="btn sm" onclick="endPick(false)">取消</button>
+      <button class="btn primary sm" onclick="endPick(true)">就這裡</button></div>
+  </div>
+</div>
+
+<div class="modal" id="modal" hidden onclick="if(event.target===this)closeModal()"><div class="card" id="modalCard"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+// ===================== CONFIG =====================
+// 跟投資 App 同一個 Supabase 專案（同一套帳號）
+const SUPABASE_URL = 'https://kvnwfesbnxzoqpdgauov.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt2bndmZXNibnh6b3FwZGdhdW92Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUwNTAwMjIsImV4cCI6MjA5MDYyNjAyMn0.wpf9rUcPiaTUkDVhVgUaxBJ2rA4WaAMHG7tgSv9BOOQ';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const BUCKET = 'food-photos';
+
+const CATS = [
+  ['拉麵', '🍜', '#f97316'], ['日式', '🍣', '#ef4444'], ['中式', '🥟', '#eab308'], ['小吃', '🍢', '#a16207'],
+  ['火鍋', '🍲', '#dc2626'], ['燒肉', '🥩', '#b91c1c'], ['西式', '🍝', '#8b5cf6'], ['早午餐', '🍳', '#f59e0b'],
+  ['咖啡', '☕', '#92400e'], ['甜點', '🍰', '#ec4899'], ['飲料', '🧋', '#14b8a6'], ['酒吧', '🍺', '#6366f1'],
+  ['其他', '🍽️', '#64748b'],
+];
+const catInfo = c => CATS.find(x => x[0] === c) || ['其他', '🍽️', '#64748b'];
+const PRICE = ['', '$', '$$', '$$$', '$$$$'];
+
+// ===================== STATE =====================
+let me = null, myRole = null;
+let places = [], members = {};
+let filterStatus = 'all', filterCat = null;
+let myPos = null, map, markers = L.layerGroup(), meMarker = null;
+let pickResolve = null;
+let draft = null; // 編輯中的店家
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function toast(msg, ms = 2200) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => t.hidden = true, ms); }
+function withTimeout(p, ms = 8000) { return Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error('請求逾時')), ms))]); }
+
+// ===================== AUTH =====================
+async function loginLine() {
+  const { data, error } = await sb.auth.signInWithOAuth({
+    provider: 'custom:line',
+    options: { redirectTo: location.origin + location.pathname + location.search, queryParams: { prompt: 'consent' }, skipBrowserRedirect: true },
+  });
+  if (error) return $('loginErr').textContent = '登入失敗：' + error.message;
+  if (data?.url) location.href = data.url;
+}
+async function loginEmail() {
+  const email = $('loginEmail').value.trim(), password = $('loginPw').value;
+  if (!email || !password) return $('loginErr').textContent = '請輸入 Email 和密碼';
+  $('loginErr').textContent = '登入中…';
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) return $('loginErr').textContent = '登入失敗：' + error.message;
+  $('loginErr').textContent = '';
+}
+async function logout() { await sb.auth.signOut(); location.reload(); }
+
+function show(view) { for (const v of ['loginView', 'joinView', 'app']) $(v).hidden = v !== view; }
+
+// 邀請碼存起來，LINE 登入跳轉回來後還在
+const inviteFromUrl = new URLSearchParams(location.search).get('invite');
+if (inviteFromUrl) sessionStorage.setItem('food_invite', inviteFromUrl);
+
+let booted = false;
+sb.auth.onAuthStateChange((_evt, session) => {
+  if (!session) { me = null; booted = false; show('loginView'); return; }
+  if (booted && me?.id === session.user.id) return;
+  me = session.user; booted = true;
+  boot();
+});
+
+async function boot() {
+  const { data, error } = await sb.from('food_members').select('user_id, display_name, role');
+  if (error) { toast('讀取失敗：' + error.message, 4000); return; }
+  members = Object.fromEntries((data || []).map(m => [m.user_id, m]));
+  if (!members[me.id]) {
+    const code = sessionStorage.getItem('food_invite');
+    $('joinWithCode').hidden = !code; $('joinNoCode').hidden = !!code;
+    const meta = me.user_metadata || {};
+    $('joinName').value = meta.full_name || meta.name || '';
+    show('joinView');
+    return;
+  }
+  myRole = members[me.id].role;
+  sessionStorage.removeItem('food_invite');
+  if (history.replaceState && location.search) history.replaceState(null, '', location.pathname);
+  show('app');
+  initMap();
+  await loadPlaces();
+  locateMe(false);
+}
+
+async function doJoin() {
+  const code = sessionStorage.getItem('food_invite');
+  const { data, error } = await sb.rpc('food_join', { invite_code: code, name: $('joinName').value });
+  const msg = { invalid: '邀請連結無效', used: '這個邀請連結已經被用過了', expired: '邀請連結已過期（7 天），請再要一個新的', not_logged_in: '請先登入' };
+  if (error) return $('joinErr').textContent = '加入失敗：' + error.message;
+  if (data !== 'ok' && data !== 'already_member') return $('joinErr').textContent = msg[data] || data;
+  booted = false; me = (await sb.auth.getUser()).data.user; booted = true;
+  boot();
+}
+
+// ===================== MAP =====================
+function initMap() {
+  if (map) return;
+  map = L.map('map', { zoomControl: false, attributionControl: true }).setView([25.04, 121.55], 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  markers.addTo(map);
+}
+function pinIcon(p) {
+  const [, emoji, color] = catInfo(p.category);
+  return L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 30],
+    html: `<div class="pin ${p.status}" style="background:${color}"><span>${emoji}</span></div>` });
+}
+function locateMe(fly) {
+  if (!navigator.geolocation) return fly && toast('這個裝置不支援定位');
+  navigator.geolocation.getCurrentPosition(pos => {
+    myPos = [pos.coords.latitude, pos.coords.longitude];
+    if (meMarker) meMarker.setLatLng(myPos);
+    else meMarker = L.marker(myPos, { icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [16, 16] }), interactive: false }).addTo(map);
+    if (fly || !places.length) map.setView(myPos, 15);
+    render();
+  }, () => fly && toast('無法取得位置，請確認有允許定位'), { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+}
+function distKm(a, b) {
+  const R = 6371, r = x => x * Math.PI / 180;
+  const dLat = r(b[0] - a[0]), dLng = r(b[1] - a[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const fmtDist = km => km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(km < 10 ? 1 : 0) + ' km';
+
+// ===================== DATA =====================
+async function loadPlaces() {
+  const { data, error } = await sb.from('food_places').select('*').is('deleted_at', null).order('updated_at', { ascending: false });
+  if (error) return toast('讀取失敗：' + error.message, 4000);
+  places = data || [];
+  render();
+  if (!myPos && places.length) map.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lng])).pad(0.2), { maxZoom: 15 });
+}
+
+function filtered() {
+  const q = $('q').value.trim().toLowerCase();
+  return places.filter(p =>
+    (filterStatus === 'all' || p.status === filterStatus) &&
+    (!filterCat || p.category === filterCat) &&
+    (!q || [p.name, p.address, p.must_try, p.notes, p.category].some(v => (v || '').toLowerCase().includes(q))));
+}
+
+function render() {
+  const counts = { all: places.length, want: places.filter(p => p.status === 'want').length, been: places.filter(p => p.status === 'been').length };
+  $('statusChips').innerHTML = [['all', '全部'], ['want', '想去'], ['been', '去過']]
+    .map(([k, l]) => `<button class="chip ${filterStatus === k ? 'on' : ''}" onclick="filterStatus='${k}';render()">${l} ${counts[k]}</button>`).join('');
+  const usedCats = [...new Set(places.map(p => p.category || '其他'))];
+  $('catChips').innerHTML = usedCats.length < 2 ? '' : usedCats
+    .map(c => `<button class="chip ${filterCat === c ? 'on' : ''}" onclick="filterCat=filterCat==='${esc(c)}'?null:'${esc(c)}';render()">${catInfo(c)[1]} ${esc(c)}</button>`).join('');
+
+  const list = filtered();
+  markers.clearLayers();
+  for (const p of list) L.marker([p.lat, p.lng], { icon: pinIcon(p) }).on('click', () => openDetail(p.id)).addTo(markers);
+
+  if (myPos) list.forEach(p => p._d = distKm(myPos, [p.lat, p.lng]));
+  list.sort(myPos ? (a, b) => a._d - b._d : (a, b) => (b.rating || 0) - (a.rating || 0));
+  $('countLbl').textContent = `${list.length} 家`;
+  $('sortLbl').textContent = myPos ? '由近到遠' : '依評分';
+  $('list').innerHTML = list.length ? list.map(p => {
+    const [, emoji, color] = catInfo(p.category);
+    const sub = [p.status === 'want' ? '想去' : (p.rating ? '★'.repeat(p.rating) : '去過'), PRICE[p.price || 0], p.must_try].filter(Boolean).join(' · ');
+    return `<div class="item" onclick="openDetail('${p.id}')"><div class="dot" style="background:${color}">${emoji}</div>
+      <div class="main"><div class="name">${esc(p.name)}</div><div class="sub">${esc(sub)}</div></div>
+      ${p._d != null ? `<div class="dist">${fmtDist(p._d)}</div>` : ''}</div>`;
+  }).join('') : `<div class="empty">${places.length ? '沒有符合的店家' : '還沒有店家，按右下角 ＋ 新增第一家'}</div>`;
+}
+function toggleSheet() { $('sheet').classList.toggle('collapsed'); }
+
+// ===================== MODAL =====================
+function openModal(html) { $('modalCard').innerHTML = html; $('modal').hidden = false; }
+function closeModal() { $('modal').hidden = true; draft = null; }
+
+async function signedUrls(paths) {
+  if (!paths?.length) return [];
+  const { data } = await sb.storage.from(BUCKET).createSignedUrls(paths, 3600);
+  return (data || []).map(d => d.signedUrl);
+}
+const nameOf = uid => members[uid]?.display_name || (uid === me.id ? '我' : '成員');
+const fmtTime = t => new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+async function openDetail(id) {
+  const p = places.find(x => x.id === id); if (!p) return;
+  map.panTo([p.lat, p.lng]);
+  const [, emoji] = catInfo(p.category);
+  const nav = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
+  const search = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + ' ' + (p.address || ''))}`;
+  openModal(`<div class="head"><h2>${emoji} ${esc(p.name)}</h2><button class="iconbtn" onclick="closeModal()">✕</button></div>
+    <div class="detail-photos" id="dPhotos"></div>
+    <dl class="kv">
+      <dt>狀態</dt><dd>${p.status === 'want' ? '想去' : '去過' + (p.visited_on ? `（${p.visited_on}）` : '')}</dd>
+      ${p.rating ? `<dt>評分</dt><dd style="color:var(--accent)">${'★'.repeat(p.rating)}${'☆'.repeat(5 - p.rating)}</dd>` : ''}
+      ${p.price ? `<dt>價位</dt><dd>${PRICE[p.price]}</dd>` : ''}
+      <dt>類別</dt><dd>${esc(p.category || '其他')}</dd>
+      ${p.must_try ? `<dt>必點</dt><dd>${esc(p.must_try)}</dd>` : ''}
+      ${p.notes ? `<dt>備註</dt><dd>${esc(p.notes)}</dd>` : ''}
+      ${p.address ? `<dt>地址</dt><dd>${esc(p.address)}</dd>` : ''}
+      ${myPos ? `<dt>距離</dt><dd>${fmtDist(distKm(myPos, [p.lat, p.lng]))}</dd>` : ''}
+    </dl>
+    <div class="actions">
+      <a class="btn primary" href="${nav}" target="_blank" rel="noopener">🧭 導航</a>
+      <a class="btn" href="${search}" target="_blank" rel="noopener">Google 地圖</a>
+      <button class="btn" onclick="openEditor('${p.id}')">✏️ 編輯</button>
+    </div>
+    <div class="meta">${esc(nameOf(p.created_by))} 新增 · ${esc(nameOf(p.updated_by))} 最後修改 ${fmtTime(p.updated_at)}</div>`);
+  const urls = await signedUrls(p.photos);
+  const el = $('dPhotos'); if (el) el.innerHTML = urls.map(u => `<img src="${u}" alt="" onclick="window.open('${u}')">`).join('');
+}
+
+// ===================== EDITOR =====================
+function openEditor(id) {
+  const src = id ? places.find(x => x.id === id) : null;
+  draft = src ? { ...src, photos: [...(src.photos || [])], _new: [] }
+              : { name: '', lat: null, lng: null, address: '', category: '', status: 'want', rating: null, price: null,
+                  must_try: '', notes: '', visited_on: null, photos: [], _new: [] };
+  renderEditor();
+}
+function renderEditor() {
+  const d = draft;
+  openModal(`<div class="head"><h2>${d.id ? '編輯店家' : '新增店家'}</h2><button class="iconbtn" onclick="closeModal()">✕</button></div>
+    <label class="lbl">店名 *</label>
+    <div class="row"><input class="field" style="margin:0" id="eName" value="${esc(d.name)}" placeholder="例如：一蘭拉麵 台北本店" oninput="draft.name=this.value">
+      <button class="btn" onclick="geoSearch()">🔍 找位置</button></div>
+    <div id="eResults"></div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn sm" onclick="useMyLocation()">📍 用我現在的位置</button>
+      <button class="btn sm" onclick="pickOnMap()">🗺️ 在地圖上選</button>
+    </div>
+    <div class="picked" id="ePicked">${d.lat != null ? '✓ 已定位' + (d.address ? '：' + esc(d.address) : '') : ''}</div>
+
+    <label class="lbl">狀態</label>
+    <div class="seg">
+      <button class="${d.status === 'want' ? 'on' : ''}" onclick="draft.status='want';renderEditor()">想去</button>
+      <button class="${d.status === 'been' ? 'on' : ''}" onclick="draft.status='been';draft.visited_on=draft.visited_on||new Date().toISOString().slice(0,10);renderEditor()">去過</button>
+    </div>
+
+    <label class="lbl">類別</label>
+    <div class="chips" style="flex-wrap:wrap">${CATS.map(([c, e]) =>
+      `<button class="chip ${d.category === c ? 'on' : ''}" onclick="draft.category='${c}';renderEditor()">${e} ${c}</button>`).join('')}</div>
+
+    ${d.status === 'been' ? `
+    <label class="lbl">評分</label>
+    <div class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="${(d.rating || 0) >= n ? 'on' : ''}" onclick="draft.rating=draft.rating===${n}?null:${n};renderEditor()">★</button>`).join('')}</div>
+    <label class="lbl">去的日期</label>
+    <input class="field" type="date" value="${d.visited_on || ''}" onchange="draft.visited_on=this.value||null">` : ''}
+
+    <label class="lbl">價位</label>
+    <div class="seg">${[1, 2, 3, 4].map(n => `<button class="${d.price === n ? 'on' : ''}" onclick="draft.price=draft.price===${n}?null:${n};renderEditor()">${PRICE[n]}</button>`).join('')}</div>
+
+    <label class="lbl">必點</label>
+    <input class="field" value="${esc(d.must_try)}" placeholder="例如：豚骨拉麵加蛋" oninput="draft.must_try=this.value">
+    <label class="lbl">備註</label>
+    <textarea class="field" rows="3" placeholder="營業時間、要不要訂位、停車…" oninput="draft.notes=this.value">${esc(d.notes)}</textarea>
+
+    <label class="lbl">照片</label>
+    <div class="photos" id="ePhotos"></div>
+    <label class="btn sm" style="margin-top:8px">📷 加照片<input type="file" accept="image/*" multiple hidden onchange="addPhotos(this.files)"></label>
+
+    <div class="err" id="eErr" style="margin-top:10px"></div>
+    <div class="actions">
+      ${d.id ? `<button class="btn danger" onclick="deletePlace()">刪除</button>` : ''}
+      <button class="btn primary" id="eSave" onclick="savePlace()">儲存</button>
+    </div>`);
+  renderEditorPhotos();
+}
+async function renderEditorPhotos() {
+  const urls = await signedUrls(draft.photos);
+  const html = draft.photos.map((_, i) => `<div class="ph"><img src="${urls[i] || ''}" alt=""><button class="x" onclick="draft.photos.splice(${i},1);renderEditorPhotos()">✕</button></div>`)
+    .concat(draft._new.map((f, i) => `<div class="ph"><img src="${f.preview}" alt=""><button class="x" onclick="draft._new.splice(${i},1);renderEditorPhotos()">✕</button></div>`));
+  const el = $('ePhotos'); if (el) el.innerHTML = html.join('');
+}
+async function addPhotos(files) {
+  for (const f of files) {
+    const blob = await shrinkImage(f);
+    draft._new.push({ blob, preview: URL.createObjectURL(blob) });
+  }
+  renderEditorPhotos();
+}
+// 手機照片動輒 3–5MB，上傳前縮到長邊 1600px、JPEG 0.82
+function shrinkImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? resolve(b) : reject(new Error('圖片轉換失敗')), 'image/jpeg', 0.82);
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = () => reject(new Error('無法讀取圖片'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+// 地點搜尋：OpenStreetMap Nominatim（免費，不需金鑰）
+async function geoSearch() {
+  const q = $('eName').value.trim();
+  if (!q) return $('eErr').textContent = '先輸入店名或地址';
+  $('eResults').innerHTML = '<div class="picked" style="color:var(--muted)">搜尋中…</div>';
+  const near = myPos || (map && [map.getCenter().lat, map.getCenter().lng]);
+  const params = new URLSearchParams({ format: 'jsonv2', q, limit: 6, 'accept-language': 'zh-TW' });
+  if (near) params.set('viewbox', [near[1] - 0.3, near[0] + 0.3, near[1] + 0.3, near[0] - 0.3].join(','));
+  try {
+    const res = await withTimeout(fetch('https://nominatim.openstreetmap.org/search?' + params));
+    const rows = await res.json();
+    window._geo = rows;
+    $('eResults').innerHTML = rows.length
+      ? `<div class="results">${rows.map((r, i) => `<button onclick="pickGeo(${i})">${esc(r.display_name)}</button>`).join('')}</div>`
+      : '<div class="picked" style="color:var(--muted)">找不到，試試輸入地址，或用「在地圖上選」</div>';
+  } catch (e) { $('eResults').innerHTML = `<div class="err">搜尋失敗：${esc(e.message)}</div>`; }
+}
+function pickGeo(i) {
+  const r = window._geo[i];
+  draft.lat = +r.lat; draft.lng = +r.lon;
+  draft.address = shortAddr(r.display_name);
+  if (!draft.name.trim() && r.name) draft.name = r.name;
+  renderEditor();
+}
+const shortAddr = s => (s || '').split(', ').filter(x => !/^\d{3,6}$/.test(x) && x !== '臺灣' && x !== '台灣').slice(0, 4).reverse().join('');
+async function reverseGeo(lat, lng) {
+  try {
+    const res = await withTimeout(fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=zh-TW`));
+    const r = await res.json(); return shortAddr(r.display_name);
+  } catch { return ''; }
+}
+function useMyLocation() {
+  if (!navigator.geolocation) return $('eErr').textContent = '這個裝置不支援定位';
+  $('ePicked').textContent = '定位中…';
+  navigator.geolocation.getCurrentPosition(async pos => {
+    draft.lat = pos.coords.latitude; draft.lng = pos.coords.longitude;
+    draft.address = await reverseGeo(draft.lat, draft.lng);
+    renderEditor();
+  }, () => $('ePicked').textContent = '無法取得位置，請確認有允許定位', { enableHighAccuracy: true, timeout: 10000 });
+}
+function pickOnMap() {
+  const saved = draft;
+  $('modal').hidden = true; $('pickUI').hidden = false; $('sheet').hidden = true;
+  if (saved.lat != null) map.setView([saved.lat, saved.lng], 17);
+  pickResolve = async ok => {
+    $('pickUI').hidden = true; $('sheet').hidden = false;
+    draft = saved;
+    if (ok) { const c = map.getCenter(); draft.lat = c.lat; draft.lng = c.lng; draft.address = await reverseGeo(c.lat, c.lng); }
+    renderEditor();
+  };
+}
+function endPick(ok) { const f = pickResolve; pickResolve = null; f && f(ok); }
+
+async function savePlace() {
+  const d = draft;
+  if (!d.name.trim()) return $('eErr').textContent = '請輸入店名';
+  if (d.lat == null) return $('eErr').textContent = '請先定位（找位置／我的位置／在地圖上選）';
+  $('eSave').disabled = true; $('eErr').textContent = '儲存中…';
+  try {
+    const row = { name: d.name.trim(), lat: d.lat, lng: d.lng, address: d.address || null, category: d.category || '其他',
+      status: d.status, rating: d.status === 'been' ? d.rating : null, price: d.price, must_try: d.must_try || null,
+      notes: d.notes || null, visited_on: d.status === 'been' ? d.visited_on : null, photos: d.photos };
+    let saved;
+    if (d.id) ({ data: saved } = await check(sb.from('food_places').update(row).eq('id', d.id).select().single()));
+    else ({ data: saved } = await check(sb.from('food_places').insert(row).select().single()));
+    if (d._new.length) {
+      const paths = [];
+      for (const f of d._new) {
+        const path = `${saved.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+        await check(sb.storage.from(BUCKET).upload(path, f.blob, { contentType: 'image/jpeg' }));
+        paths.push(path);
+      }
+      ({ data: saved } = await check(sb.from('food_places').update({ photos: [...saved.photos, ...paths] }).eq('id', saved.id).select().single()));
+    }
+    places = [saved, ...places.filter(p => p.id !== saved.id)];
+    closeModal(); render(); toast('已儲存');
+    map.setView([saved.lat, saved.lng], Math.max(map.getZoom(), 15));
+  } catch (e) {
+    $('eErr').textContent = '儲存失敗：' + e.message; $('eSave').disabled = false;
+  }
+}
+async function check(p) { const r = await p; if (r.error) throw r.error; return r; }
+
+async function deletePlace() {
+  if (!confirm(`刪除「${draft.name}」？\n（之後可以在「修改紀錄」救回）`)) return;
+  try {
+    await check(sb.from('food_places').update({ deleted_at: new Date().toISOString() }).eq('id', draft.id));
+    places = places.filter(p => p.id !== draft.id);
+    closeModal(); render(); toast('已刪除，可在修改紀錄救回');
+  } catch (e) { $('eErr').textContent = '刪除失敗：' + e.message; }
+}
+
+// ===================== MENU =====================
+function openMenu() {
+  const myName = members[me.id]?.display_name || '';
+  openModal(`<div class="head"><h2>☰ 選單</h2><button class="iconbtn" onclick="closeModal()">✕</button></div>
+    <div class="menu-list">
+      <button onclick="openMembers()">👥 成員${myRole === 'owner' ? '／邀請朋友' : ''}</button>
+      <button onclick="openHistory()">🕘 修改紀錄（救回刪除的店）</button>
+      <button onclick="renameMe()">✏️ 我的暱稱：${esc(myName || '未設定')}</button>
+      <button onclick="logout()">🚪 登出</button>
+    </div>
+    <div class="meta">美食地圖 v1 · 地圖資料 © OpenStreetMap</div>`);
+}
+async function renameMe() {
+  const n = prompt('你的暱稱（其他成員會看到誰新增/修改了店家）', members[me.id]?.display_name || '');
+  if (n == null) return;
+  const { error } = await sb.rpc('food_set_name', { name: n });
+  if (error) return toast('修改失敗：' + error.message);
+  members[me.id].display_name = n.trim() || null; openMenu();
+}
+async function openMembers() {
+  const list = Object.values(members);
+  openModal(`<div class="head"><h2>👥 成員</h2><button class="iconbtn" onclick="openMenu()">←</button></div>
+    ${list.map(m => `<div class="hist"><span>${esc(m.display_name || '(未設暱稱)')}${m.user_id === me.id ? '（我）' : ''}
+      <span style="color:var(--muted)"> · ${m.role === 'owner' ? '擁有者' : '可編輯'}</span></span>
+      ${myRole === 'owner' && m.role !== 'owner' ? `<button class="btn sm danger" onclick="removeMember('${m.user_id}')">移除</button>` : ''}</div>`).join('')}
+    ${myRole === 'owner' ? `
+    <label class="lbl">邀請朋友</label>
+    <p style="color:var(--muted);font-size:.88em;margin:0 0 8px;line-height:1.5">產生一個邀請連結傳給朋友（LINE 傳就好）。每個連結只能用一次、7 天內有效。朋友打開連結、登入後就能一起編輯。</p>
+    <button class="btn primary block" onclick="makeInvite()">產生邀請連結</button>
+    <div id="inviteOut"></div>` : ''}`);
+}
+async function makeInvite() {
+  const code = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+  const { error } = await sb.from('food_invites').insert({ code, created_by: me.id });
+  if (error) return toast('產生失敗：' + error.message);
+  const url = location.origin + location.pathname + '?invite=' + code;
+  $('inviteOut').innerHTML = `<input class="field" readonly value="${url}" onclick="this.select()">
+    <button class="btn block" onclick="shareInvite('${url}')">📤 分享／複製</button>`;
+}
+async function shareInvite(url) {
+  if (navigator.share) { try { await navigator.share({ title: '加入我的美食地圖', url }); return; } catch {} }
+  try { await navigator.clipboard.writeText(url); toast('已複製連結'); } catch { toast('請長按上面的連結複製'); }
+}
+async function removeMember(uid) {
+  if (!confirm(`移除「${members[uid]?.display_name || '這位成員'}」？他之後就看不到地圖了。`)) return;
+  const { error } = await sb.from('food_members').delete().eq('user_id', uid);
+  if (error) return toast('移除失敗：' + error.message);
+  delete members[uid]; openMembers();
+}
+async function openHistory() {
+  openModal(`<div class="head"><h2>🕘 修改紀錄</h2><button class="iconbtn" onclick="openMenu()">←</button></div><div id="hList">讀取中…</div>`);
+  const { data, error } = await sb.from('food_history').select('*').order('at', { ascending: false }).limit(80);
+  if (error) return $('hList').textContent = '讀取失敗：' + error.message;
+  const label = { insert: '新增', update: '修改', delete: '刪除', restore: '救回' };
+  const alive = new Set(places.map(p => p.id));
+  const shownRestore = new Set();
+  $('hList').innerHTML = (data || []).map(h => {
+    const canRestore = h.action === 'delete' && !alive.has(h.place_id) && !shownRestore.has(h.place_id);
+    if (canRestore) shownRestore.add(h.place_id);
+    return `<div class="hist"><span><b>${label[h.action] || h.action}</b> ${esc(h.snapshot?.name)}
+      <span style="color:var(--muted)"> · ${esc(nameOf(h.by_user))} · ${fmtTime(h.at)}</span></span>
+      ${canRestore ? `<button class="btn sm" onclick="restorePlace('${h.place_id}')">救回</button>` : ''}</div>`;
+  }).join('') || '<div class="empty">還沒有紀錄</div>';
+}
+async function restorePlace(id) {
+  const { data, error } = await sb.from('food_places').update({ deleted_at: null }).eq('id', id).select().single();
+  if (error) return toast('救回失敗：' + error.message);
+  places.unshift(data); render(); toast(`已救回「${data.name}」`); openHistory();
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
