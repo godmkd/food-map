@@ -28,7 +28,7 @@ button { cursor: pointer; }
 [hidden] { display: none !important; }
 
 /* ---- login / gate ---- */
-.gate { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.gate { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: calc(var(--safe-t) + 24px) 24px 24px; overflow-y: auto; }
 .gate .box { width: 100%; max-width: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
 .gate h1 { margin: 0 0 4px; font-size: 1.5em; }
 .gate p { color: var(--muted); margin: 0 0 18px; line-height: 1.5; }
