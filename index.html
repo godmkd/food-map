@@ -144,7 +144,20 @@ button { cursor: pointer; }
     <button class="btn primary block" id="loginBtn" onclick="loginEmail()">登入</button>
     <div class="err" id="loginErr"></div>
     <div style="text-align:center;font-size:.88em;color:var(--muted);margin-top:6px">
-      <span id="modeHint">還沒有帳號？</span> <a href="#" id="modeLink" style="color:var(--accent)" onclick="toggleSignup();return false">用 Email 註冊</a></div>
+      <span id="modeHint">還沒有帳號？</span> <a href="#" id="modeLink" style="color:var(--accent)" onclick="toggleSignup();return false">用 Email 註冊</a>
+      · <a href="#" style="color:var(--muted)" onclick="forgotPw();return false">忘記密碼</a></div>
+  </div>
+</div>
+
+<!-- 從重設密碼信點回來 -->
+<div class="gate" id="resetView" hidden>
+  <div class="box">
+    <h1>🔑 設定新密碼</h1>
+    <p>輸入新的密碼，之後就用它登入。</p>
+    <input class="field" id="newPw" type="password" placeholder="新密碼（至少 6 個字）" autocomplete="new-password">
+    <input class="field" id="newPw2" type="password" placeholder="再輸入一次" autocomplete="new-password">
+    <button class="btn primary block" onclick="saveNewPw()">儲存新密碼</button>
+    <div class="err" id="resetErr"></div>
   </div>
 </div>
 
@@ -178,7 +191,7 @@ button { cursor: pointer; }
   <button class="fab" onclick="openEditor()" aria-label="新增店家">＋</button>
   <div class="sheet collapsed" id="sheet">
     <button class="handle" onclick="toggleSheet()">
-      <b id="countLbl">0 家</b><span class="ver">v4 · <span id="sortLbl"></span></span>
+      <b id="countLbl">0 家</b><span class="ver">v5 · <span id="sortLbl"></span></span>
     </button>
     <div class="list" id="list"></div>
   </div>
@@ -262,14 +275,37 @@ async function loginEmail() {
 }
 async function logout() { await sb.auth.signOut(); location.reload(); }
 
-function show(view) { for (const v of ['loginView', 'joinView', 'app']) $(v).hidden = v !== view; }
+function show(view) { for (const v of ['loginView', 'resetView', 'joinView', 'app']) $(v).hidden = v !== view; }
+
+// 忘記密碼：寄重設信，信裡的連結回到這頁時 Supabase 會發 PASSWORD_RECOVERY 事件
+async function forgotPw() {
+  const email = $('loginEmail').value.trim();
+  if (!email) return $('loginErr').textContent = '先在上面輸入你註冊用的 Email，再按「忘記密碼」';
+  $('loginErr').textContent = '寄送中…';
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  $('loginErr').textContent = error
+    ? (/rate limit/i.test(error.message) ? '寄太多次了，請過一陣子再試' : '寄送失敗：' + error.message)
+    : `已寄出重設密碼信到 ${email}，請到信箱點連結（沒看到請檢查垃圾郵件）`;
+}
+async function saveNewPw() {
+  const a = $('newPw').value, b = $('newPw2').value;
+  if (a.length < 6) return $('resetErr').textContent = '密碼至少要 6 個字';
+  if (a !== b) return $('resetErr').textContent = '兩次輸入的密碼不一樣';
+  $('resetErr').textContent = '儲存中…';
+  const { error } = await sb.auth.updateUser({ password: a });
+  if (error) return $('resetErr').textContent = '儲存失敗：' + error.message;
+  recovering = false; toast('密碼已更新');
+  booted = true; boot();
+}
 
 // 邀請碼存起來，LINE 登入跳轉回來後還在
 const inviteFromUrl = new URLSearchParams(location.search).get('invite');
 if (inviteFromUrl) sessionStorage.setItem('food_invite', inviteFromUrl);
 
-let booted = false;
-sb.auth.onAuthStateChange((_evt, session) => {
+let booted = false, recovering = false;
+sb.auth.onAuthStateChange((evt, session) => {
+  if (evt === 'PASSWORD_RECOVERY') { recovering = true; me = session.user; show('resetView'); return; }
+  if (recovering) return;
   if (!session) { me = null; booted = false; show('loginView'); return; }
   if (booted && me?.id === session.user.id) return;
   me = session.user; booted = true;
@@ -632,7 +668,7 @@ function openMenu() {
       <button onclick="renameMe()">✏️ 我的暱稱：${esc(myName || '未設定')}</button>
       <button onclick="logout()">🚪 登出</button>
     </div>
-    <div class="meta">美食地圖 v4 · 地圖資料 © OpenStreetMap</div>`);
+    <div class="meta">美食地圖 v5 · 地圖資料 © OpenStreetMap</div>`);
 }
 async function renameMe() {
   const n = prompt('你的暱稱（其他成員會看到誰新增/修改了店家）', members[me.id]?.display_name || '');
