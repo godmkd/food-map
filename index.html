@@ -137,8 +137,10 @@ button { cursor: pointer; }
     <div style="text-align:center;color:var(--muted);font-size:.85em;margin:6px 0 12px">或用 Email</div>
     <input class="field" id="loginEmail" type="email" placeholder="Email" autocomplete="email">
     <input class="field" id="loginPw" type="password" placeholder="密碼" autocomplete="current-password">
-    <button class="btn primary block" onclick="loginEmail()">登入</button>
+    <button class="btn primary block" id="loginBtn" onclick="loginEmail()">登入</button>
     <div class="err" id="loginErr"></div>
+    <div style="text-align:center;font-size:.88em;color:var(--muted);margin-top:6px">
+      <span id="modeHint">還沒有帳號？</span> <a href="#" id="modeLink" style="color:var(--accent)" onclick="toggleSignup();return false">用 Email 註冊</a></div>
   </div>
 </div>
 
@@ -172,7 +174,7 @@ button { cursor: pointer; }
   <button class="fab" onclick="openEditor()" aria-label="新增店家">＋</button>
   <div class="sheet collapsed" id="sheet">
     <button class="handle" onclick="toggleSheet()">
-      <b id="countLbl">0 家</b><span class="ver">v2 · <span id="sortLbl"></span></span>
+      <b id="countLbl">0 家</b><span class="ver">v3 · <span id="sortLbl"></span></span>
     </button>
     <div class="list" id="list"></div>
   </div>
@@ -226,12 +228,32 @@ async function loginLine() {
   if (error) return $('loginErr').textContent = '登入失敗：' + error.message;
   if (data?.url) location.href = data.url;
 }
+// 被邀請的朋友多半還沒有帳號，所以登入頁也要能直接註冊（這個 Supabase 專案註冊後免收信驗證，馬上就登入）
+let signupMode = false;
+function toggleSignup() {
+  signupMode = !signupMode;
+  $('loginBtn').textContent = signupMode ? '註冊並登入' : '登入';
+  $('modeHint').textContent = signupMode ? '已經有帳號？' : '還沒有帳號？';
+  $('modeLink').textContent = signupMode ? '改用登入' : '用 Email 註冊';
+  $('loginPw').placeholder = signupMode ? '設定密碼（至少 6 個字）' : '密碼';
+  $('loginPw').autocomplete = signupMode ? 'new-password' : 'current-password';
+  $('loginErr').textContent = '';
+}
+const AUTH_ERR = {
+  'Invalid login credentials': 'Email 或密碼錯誤。還沒有帳號的話請按下面的「用 Email 註冊」',
+  'User already registered': '這個 Email 已經註冊過了，請改用登入',
+  'Password should be at least 6 characters.': '密碼至少要 6 個字',
+  'Unable to validate email address: invalid format': 'Email 格式不對',
+};
 async function loginEmail() {
   const email = $('loginEmail').value.trim(), password = $('loginPw').value;
   if (!email || !password) return $('loginErr').textContent = '請輸入 Email 和密碼';
-  $('loginErr').textContent = '登入中…';
-  const { error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) return $('loginErr').textContent = '登入失敗：' + error.message;
+  $('loginErr').textContent = signupMode ? '註冊中…' : '登入中…';
+  const { data, error } = signupMode
+    ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } })
+    : await sb.auth.signInWithPassword({ email, password });
+  if (error) return $('loginErr').textContent = (AUTH_ERR[error.message] || ((signupMode ? '註冊' : '登入') + '失敗：' + error.message));
+  if (signupMode && !data.session) return $('loginErr').textContent = '已寄出驗證信，請到信箱點連結後回來登入';
   $('loginErr').textContent = '';
 }
 async function logout() { await sb.auth.signOut(); location.reload(); }
@@ -606,7 +628,7 @@ function openMenu() {
       <button onclick="renameMe()">✏️ 我的暱稱：${esc(myName || '未設定')}</button>
       <button onclick="logout()">🚪 登出</button>
     </div>
-    <div class="meta">美食地圖 v2 · 地圖資料 © OpenStreetMap</div>`);
+    <div class="meta">美食地圖 v3 · 地圖資料 © OpenStreetMap</div>`);
 }
 async function renameMe() {
   const n = prompt('你的暱稱（其他成員會看到誰新增/修改了店家）', members[me.id]?.display_name || '');
