@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>美食地圖</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#1f1b16">
@@ -19,9 +19,11 @@
   --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif; font-size: 15px; }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* iOS Safari 會把字小於 16px 的輸入框在點下去時自動放大整頁，放大後頂端按鈕就按不到 */
+input, select, textarea { font-size: 16px; }
 button { cursor: pointer; }
 [hidden] { display: none !important; }
 
@@ -66,7 +68,7 @@ button { cursor: pointer; }
 /* ---- bottom list sheet ---- */
 .sheet { position: absolute; z-index: 600; left: 0; right: 0; bottom: 0; background: var(--panel);
   border-top-left-radius: 16px; border-top-right-radius: 16px; border-top: 1px solid var(--line);
-  padding-bottom: var(--safe-b); max-height: 70vh; display: flex; flex-direction: column; transition: max-height .2s; }
+  padding-bottom: var(--safe-b); max-height: 60vh; max-height: 60dvh; display: flex; flex-direction: column; transition: max-height .2s; }
 .sheet.collapsed { max-height: calc(68px + var(--safe-b)); }
 .sheet .handle { padding: 10px 16px 8px; display: flex; justify-content: space-between; align-items: center; border: 0; background: none; width: 100%; text-align: left; }
 .sheet .handle::before { content: ""; position: absolute; left: 50%; top: 6px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line); }
@@ -82,11 +84,13 @@ button { cursor: pointer; }
 
 /* ---- modal ---- */
 .modal { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; }
-.modal .card { width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; background: var(--panel);
-  border-top-left-radius: 18px; border-top-right-radius: 18px; padding: 16px 16px calc(16px + var(--safe-b)); }
+.modal .card { width: 100%; max-width: 560px; max-height: calc(100vh - var(--safe-t) - 16px);
+  max-height: calc(100dvh - var(--safe-t) - 16px); overflow-y: auto; background: var(--panel);
+  border-top-left-radius: 18px; border-top-right-radius: 18px; padding: 0 16px calc(16px + var(--safe-b)); }
 @media (min-width: 700px) { .modal { align-items: center; } .modal .card { border-radius: 18px; } }
 .card h2 { margin: 0; font-size: 1.2em; }
-.card .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
+.card .head { display: flex; justify-content: space-between; align-items: center; margin: 0 -16px 12px; gap: 8px;
+  position: sticky; top: 0; z-index: 2; background: var(--panel); padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
 .lbl { display: block; color: var(--muted); font-size: .85em; margin: 12px 0 5px; }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg button { flex: 1; padding: 9px; border: 0; background: var(--bg); }
@@ -174,7 +178,7 @@ button { cursor: pointer; }
   <button class="fab" onclick="openEditor()" aria-label="新增店家">＋</button>
   <div class="sheet collapsed" id="sheet">
     <button class="handle" onclick="toggleSheet()">
-      <b id="countLbl">0 家</b><span class="ver">v3 · <span id="sortLbl"></span></span>
+      <b id="countLbl">0 家</b><span class="ver">v4 · <span id="sortLbl"></span></span>
     </button>
     <div class="list" id="list"></div>
   </div>
@@ -628,7 +632,7 @@ function openMenu() {
       <button onclick="renameMe()">✏️ 我的暱稱：${esc(myName || '未設定')}</button>
       <button onclick="logout()">🚪 登出</button>
     </div>
-    <div class="meta">美食地圖 v3 · 地圖資料 © OpenStreetMap</div>`);
+    <div class="meta">美食地圖 v4 · 地圖資料 © OpenStreetMap</div>`);
 }
 async function renameMe() {
   const n = prompt('你的暱稱（其他成員會看到誰新增/修改了店家）', members[me.id]?.display_name || '');

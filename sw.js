@@ -1,5 +1,5 @@
 // 版本號跟 index.html 標題旁的 vN 一起改，部署後使用者才會拿到新版
-const CACHE_NAME = 'food-map-v3';
+const CACHE_NAME = 'food-map-v4';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
