@@ -56,6 +56,8 @@ button { cursor: pointer; }
 .chip { flex: none; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: .88em; white-space: nowrap; }
 .chip.on { background: var(--accent); border-color: var(--accent); color: #1f1b16; font-weight: 600; }
 .ver { font-size: .7em; color: var(--muted); }
+#refreshBtn.spin { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 .fab { position: absolute; z-index: 500; right: 16px; bottom: calc(var(--safe-b) + 84px); width: 56px; height: 56px; border-radius: 50%;
   border: none; background: var(--accent); color: #1f1b16; font-size: 1.8em; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
@@ -160,6 +162,7 @@ button { cursor: pointer; }
   <div class="topbar">
     <div class="row">
       <input class="search" id="q" placeholder="搜尋店名、菜、備註…" oninput="render()">
+      <button class="iconbtn" id="refreshBtn" onclick="refreshData()" aria-label="重新整理">🔄</button>
       <button class="iconbtn" onclick="openMenu()" aria-label="選單">☰</button>
     </div>
     <div class="chips" id="statusChips"></div>
@@ -169,7 +172,7 @@ button { cursor: pointer; }
   <button class="fab" onclick="openEditor()" aria-label="新增店家">＋</button>
   <div class="sheet collapsed" id="sheet">
     <button class="handle" onclick="toggleSheet()">
-      <b id="countLbl">0 家</b><span class="ver">v1 · <span id="sortLbl"></span></span>
+      <b id="countLbl">0 家</b><span class="ver">v2 · <span id="sortLbl"></span></span>
     </button>
     <div class="list" id="list"></div>
   </div>
@@ -309,13 +312,37 @@ function distKm(a, b) {
 const fmtDist = km => km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(km < 10 ? 1 : 0) + ' km';
 
 // ===================== DATA =====================
-async function loadPlaces() {
+let lastLoad = 0;
+async function loadPlaces(keepView) {
   const { data, error } = await sb.from('food_places').select('*').is('deleted_at', null).order('updated_at', { ascending: false });
   if (error) return toast('讀取失敗：' + error.message, 4000);
   places = data || [];
+  lastLoad = Date.now();
   render();
-  if (!myPos && places.length) map.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lng])).pad(0.2), { maxZoom: 15 });
+  if (!keepView && !myPos && places.length) map.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lng])).pad(0.2), { maxZoom: 15 });
 }
+
+// 重新整理：重抓店家跟成員（別人剛新增/修改的才會出現），地圖位置不動
+async function refreshData(silent) {
+  const btn = $('refreshBtn');
+  if (btn) btn.classList.add('spin');
+  const before = places.length;
+  try {
+    const { data } = await sb.from('food_members').select('user_id, display_name, role');
+    if (data) members = Object.fromEntries(data.map(m => [m.user_id, m]));
+    await loadPlaces(true);
+    if (!silent) {
+      const diff = places.length - before;
+      toast(diff > 0 ? `已更新，多了 ${diff} 家` : diff < 0 ? `已更新，少了 ${-diff} 家` : '已是最新');
+    }
+  } finally { if (btn) btn.classList.remove('spin'); }
+}
+// App 切回前景時安靜地重抓資料（不重新載入整頁），超過 30 秒沒抓才抓
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !me || $('app').hidden) return;
+  sb.auth.refreshSession().catch(() => {});
+  if (Date.now() - lastLoad > 30000) refreshData(true);
+});
 
 function filtered() {
   const q = $('q').value.trim().toLowerCase();
@@ -579,7 +606,7 @@ function openMenu() {
       <button onclick="renameMe()">✏️ 我的暱稱：${esc(myName || '未設定')}</button>
       <button onclick="logout()">🚪 登出</button>
     </div>
-    <div class="meta">美食地圖 v1 · 地圖資料 © OpenStreetMap</div>`);
+    <div class="meta">美食地圖 v2 · 地圖資料 © OpenStreetMap</div>`);
 }
 async function renameMe() {
   const n = prompt('你的暱稱（其他成員會看到誰新增/修改了店家）', members[me.id]?.display_name || '');
