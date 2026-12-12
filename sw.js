@@ -1,6 +1,6 @@
 // 版本號跟 index.html 標題旁的 vN 一起改，部署後使用者才會拿到新版
-const CACHE_NAME = 'food-map-v5';
-const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+const CACHE_NAME = 'food-map-v6';
+const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
